@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <title>FieldCam Verify</title>
+
+    <script src="https://unpkg.com/html5-qrcode"></script>
+
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        max-width: 800px;
+        margin: 40px auto;
+        padding: 20px;
+      }
+
+      h2 {
+        margin-bottom: 20px;
+      }
+
+      textarea {
+        width: 100%;
+        min-height: 220px;
+        font-family: monospace;
+        font-size: 14px;
+        padding: 10px;
+        box-sizing: border-box;
+      }
+
+      button {
+        padding: 10px 18px;
+        margin-right: 10px;
+        margin-top: 10px;
+        cursor: pointer;
+      }
+
+      #reader {
+        width: 100%;
+        max-width: 500px;
+        margin-top: 20px;
+      }
+
+      pre {
+        background: #f4f4f4;
+        padding: 12px;
+        white-space: pre-wrap;
+        word-break: break-word;
+        border-radius: 6px;
+      }
+    </style>
+  </head>
+
+  <body>
+    <h2>FieldCam Verify</h2>
+
+    <textarea
+      id="qr"
+      placeholder="Paste the entire QR JSON here or scan a QR code"
+    ></textarea>
+
+    <br />
+
+    <button onclick="verify()">
+      Verify
+    </button>
+
+    <button onclick="startScanner()">
+      Scan QR
+    </button>
+
+    <button onclick="stopScanner()">
+      Stop Scanner
+    </button>
+
+    <div id="reader"></div>
+
+    <h3>Result</h3>
+
+    <pre id="result"></pre>
+
+    <script>
+      let html5QrCode = null;
+      let scannerRunning = false;
+
+      async function verify() {
+        try {
+          const text = document.getElementById("qr").value.trim();
+
+          if (!text) {
+            alert("No QR data found.");
+            return;
+          }
+
+          const payload = JSON.parse(text);
+
+          document.getElementById("result").textContent = "Verifying...";
+
+          const res = await fetch(
+            "https://vwdwpswpvqdfpsrkmgzy.supabase.co/functions/v1/verify-qr",
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+
+                // Replace with your actual publishable key if needed
+                apikey: "sb_publishable",
+                Authorization: "Bearer sb_publishable",
+              },
+              body: JSON.stringify(payload),
+            }
+          );
+
+          const json = await res.json();
+
+          document.getElementById("result").textContent =
+            JSON.stringify(json, null, 2);
+        } catch (err) {
+          document.getElementById("result").textContent =
+            "Error:\n" + err.toString();
+        }
+      }
+
+      async function startScanner() {
+        if (scannerRunning) return;
+
+        html5QrCode = new Html5Qrcode("reader");
+
+        try {
+          scannerRunning = true;
+
+          await html5QrCode.start(
+            {
+              facingMode: "environment",
+            },
+            {
+              fps: 10,
+              qrbox: 250,
+            },
+            async (decodedText) => {
+              document.getElementById("qr").value = decodedText;
+
+              await stopScanner();
+
+              verify();
+            },
+            () => {
+              // ignore scan failures
+            }
+          );
+        } catch (err) {
+          scannerRunning = false;
+
+          document.getElementById("result").textContent =
+            "Scanner error:\n" + err;
+        }
+      }
+
+      async function stopScanner() {
+        if (!html5QrCode || !scannerRunning) return;
+
+        try {
+          await html5QrCode.stop();
+          await html5QrCode.clear();
+        } catch (_) {}
+
+        scannerRunning = false;
+      }
+    </script>
+  </body>
+</html>
