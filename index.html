@@ -42,6 +42,16 @@
         margin-top: 20px;
       }
 
+      #zoomContainer {
+        display: none;
+        margin-top: 12px;
+      }
+
+      #zoomSlider {
+        width: 100%;
+        max-width: 500px;
+      }
+
       pre {
         background: #f4f4f4;
         padding: 12px;
@@ -62,19 +72,28 @@
 
     <br />
 
-    <button onclick="verify()">
-      Verify
-    </button>
+    <button onclick="verify()">Verify</button>
 
-    <button onclick="startScanner()">
-      Scan QR
-    </button>
+    <button onclick="startScanner()">Scan QR</button>
 
-    <button onclick="stopScanner()">
-      Stop Scanner
-    </button>
+    <button onclick="stopScanner()">Stop Scanner</button>
 
     <div id="reader"></div>
+
+    <div id="zoomContainer">
+      <label for="zoomSlider">
+        Zoom: <span id="zoomValue">1</span>x
+      </label>
+      <br />
+      <input
+        id="zoomSlider"
+        type="range"
+        min="1"
+        max="5"
+        step="0.1"
+        value="1"
+      />
+    </div>
 
     <h3>Result</h3>
 
@@ -83,6 +102,7 @@
     <script>
       let html5QrCode = null;
       let scannerRunning = false;
+      let currentTrack = null;
 
       async function verify() {
         try {
@@ -103,10 +123,8 @@
               method: "POST",
               headers: {
                 "Content-Type": "application/json",
-
-                // Replace with your actual publishable key if needed
-                apikey: "sb_publishable_yI6-VfmXaCmbr7E8GCq6zg_zTUe-rMB",
-                Authorization: "Bearer sb_publishable_yI6-VfmXaCmbr7E8GCq6zg_zTUe-rMB",
+                apikey: "YOUR_PUBLISHABLE_KEY",
+                Authorization: "Bearer YOUR_PUBLISHABLE_KEY",
               },
               body: JSON.stringify(payload),
             }
@@ -114,8 +132,11 @@
 
           const json = await res.json();
 
-          document.getElementById("result").textContent =
-            JSON.stringify(json, null, 2);
+          document.getElementById("result").textContent = JSON.stringify(
+            json,
+            null,
+            2
+          );
         } catch (err) {
           document.getElementById("result").textContent =
             "Error:\n" + err.toString();
@@ -145,10 +166,11 @@
 
               verify();
             },
-            () => {
-              // ignore scan failures
-            }
+            () => {}
           );
+
+          // Wait for the video element to appear
+          setTimeout(setupZoom, 500);
         } catch (err) {
           scannerRunning = false;
 
@@ -157,7 +179,69 @@
         }
       }
 
+      async function setupZoom() {
+        try {
+          const video = document.querySelector("#reader video");
+
+          if (!video || !video.srcObject) {
+            return;
+          }
+
+          const track = video.srcObject.getVideoTracks()[0];
+
+          if (!track) {
+            return;
+          }
+
+          currentTrack = track;
+
+          const capabilities = track.getCapabilities();
+
+          if (!capabilities.zoom) {
+            console.log("Zoom not supported");
+            return;
+          }
+
+          const zoomContainer = document.getElementById("zoomContainer");
+          const zoomSlider = document.getElementById("zoomSlider");
+          const zoomValue = document.getElementById("zoomValue");
+
+          zoomContainer.style.display = "block";
+
+          zoomSlider.min = capabilities.zoom.min;
+          zoomSlider.max = capabilities.zoom.max;
+          zoomSlider.step = capabilities.zoom.step || 0.1;
+          zoomSlider.value = capabilities.zoom.min;
+
+          zoomValue.textContent = capabilities.zoom.min;
+
+          zoomSlider.oninput = async (e) => {
+            const value = Number(e.target.value);
+
+            zoomValue.textContent = value.toFixed(1);
+
+            try {
+              await currentTrack.applyConstraints({
+                advanced: [
+                  {
+                    zoom: value,
+                  },
+                ],
+              });
+            } catch (err) {
+              console.log(err);
+            }
+          };
+        } catch (err) {
+          console.log(err);
+        }
+      }
+
       async function stopScanner() {
+        document.getElementById("zoomContainer").style.display = "none";
+
+        currentTrack = null;
+
         if (!html5QrCode || !scannerRunning) return;
 
         try {
