@@ -77,7 +77,18 @@
     <button onclick="startScanner()">Scan QR</button>
 
     <button onclick="stopScanner()">Stop Scanner</button>
+<input
+  type="file"
+  id="imageInput"
+  accept="image/*"
+/>
 
+<br /><br />
+
+<img
+  id="preview"
+  style="max-width: 500px; display: none; border: 1px solid #ccc;"
+/>
     <div id="reader"></div>
 
     <div id="zoomContainer">
@@ -251,6 +262,74 @@
 
         scannerRunning = false;
       }
+      document
+  .getElementById("imageInput")
+  .addEventListener("change", async (event) => {
+    const file = event.target.files[0];
+
+    if (!file) return;
+
+    const preview = document.getElementById("preview");
+    preview.src = URL.createObjectURL(file);
+    preview.style.display = "block";
+
+    const img = new Image();
+
+    img.onload = async () => {
+      try {
+        // Create a canvas
+        const canvas = document.createElement("canvas");
+        const ctx = canvas.getContext("2d");
+
+        // Crop the bottom-right 25% of the image
+        const cropWidth = img.width * 0.25;
+        const cropHeight = img.height * 0.25;
+
+        const sx = img.width - cropWidth;
+        const sy = img.height - cropHeight;
+
+        canvas.width = cropWidth;
+        canvas.height = cropHeight;
+
+        ctx.drawImage(
+          img,
+          sx,
+          sy,
+          cropWidth,
+          cropHeight,
+          0,
+          0,
+          cropWidth,
+          cropHeight
+        );
+
+        // Convert canvas to Blob
+        const blob = await new Promise((resolve) =>
+          canvas.toBlob(resolve, "image/png")
+        );
+
+        const croppedFile = new File([blob], "cropped.png", {
+          type: "image/png",
+        });
+
+        // Decode QR
+        const qrReader = new Html5Qrcode("reader");
+        const decodedText = await qrReader.scanFile(croppedFile, true);
+
+        // Fill textarea
+        document.getElementById("qr").value = decodedText;
+
+        // Verify automatically
+        verify();
+      } catch (err) {
+        document.getElementById("result").textContent =
+          "Could not read QR:\n" + err;
+      }
+    };
+
+    img.src = URL.createObjectURL(file);
+  });
     </script>
+    
   </body>
 </html>
